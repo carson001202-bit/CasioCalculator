@@ -2,6 +2,12 @@
 
 A native macOS SwiftUI scientific calculator inspired by the **Casio fx-991EX ClassWiz**, featuring a dual-line LCD display, SHIFT/ALPHA dual-layer keycaps, and 8 calculation modes.
 
+### macOS Gatekeeper Notice
+Since this app is not notarized with a paid Apple Developer certificate, macOS may show *"CasioCalculator-EN is damaged and can’t be opened"* after downloading from GitHub.
+After moving the app to **Applications**, run the following command in Terminal to clear the quarantine attribute:
+
+    xattr -cr /Applications/CasioCalculator-EN.app
+
 ## Features
 
 ### Expression Engine & Core Math
