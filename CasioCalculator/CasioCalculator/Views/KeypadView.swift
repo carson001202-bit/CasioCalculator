@@ -39,7 +39,7 @@ struct KeypadView: View {
                     calculator.appendOperator("mod")
                     calculator.isShiftActive = false
                 } else {
-                    calculator.appendToExpression("%")
+                    calculator.appendPostfix("%")
                 }
             }
             CalcButton("÷", style: .operator) { calculator.appendOperator("÷") }
@@ -53,11 +53,11 @@ struct KeypadView: View {
                 calculator.isShiftActive.toggle()
             }
             CalcButton(calculator.isShiftActive ? "x³" : "x²", style: .scientific) {
-                calculator.appendToExpression(calculator.isShiftActive ? "^3" : "^2")
+                calculator.appendPostfix(calculator.isShiftActive ? "^3" : "^2")
                 calculator.isShiftActive = false
             }
             CalcButton(calculator.isShiftActive ? "x⁻¹" : "x³", style: .scientific) {
-                calculator.appendToExpression(calculator.isShiftActive ? "^(−1)" : "^3")
+                calculator.appendPostfix(calculator.isShiftActive ? "^(−1)" : "^3")
                 calculator.isShiftActive = false
             }
             CalcButton("xʸ", style: .scientific) {
@@ -91,7 +91,7 @@ struct KeypadView: View {
     private var row3: some View {
         HStack(spacing: colSpacing) {
             CalcButton("¹/ₓ", style: .scientific) {
-                calculator.appendToExpression("^(−1)")
+                calculator.appendPostfix("^(−1)")
             }
             CalcButton("²√x", style: .scientific) {
                 calculator.insertFunction("sqrt")
@@ -125,7 +125,7 @@ struct KeypadView: View {
                     calculator.insertFunction("abs")
                     calculator.isShiftActive = false
                 } else {
-                    calculator.appendToExpression("!")
+                    calculator.appendPostfix("!")
                 }
             }
             CalcButton(calculator.isShiftActive ? "sin⁻¹" : "sin", style: .scientific) {
@@ -210,9 +210,23 @@ struct KeypadView: View {
                 CalcButton("Ans", style: .chip, height: 30) { calculator.appendToExpression("Ans") }
                 CalcButton(",", style: .chip, height: 30) { calculator.appendToExpression(",") }
             } else {
-                CalcButton("S⇔D", style: .chip, height: 30) { calculator.toggleFractionDisplay() }
-                CalcButton("° ′ ″", style: .chip, height: 30) { calculator.toggleDMSDisplay() }
-                CalcButton("ENG", style: .chip, height: 30) {
+                CalcButton(calculator.isShiftActive ? "X" : "S⇔D", style: .chip, height: 30) {
+                    if calculator.isShiftActive {
+                        calculator.appendToExpression("X")
+                        calculator.isShiftActive = false
+                    } else {
+                        calculator.toggleFractionDisplay()
+                    }
+                }
+                CalcButton(calculator.isShiftActive ? "Ans" : "° ′ ″", style: .chip, height: 30) {
+                    if calculator.isShiftActive {
+                        calculator.appendToExpression("Ans")
+                        calculator.isShiftActive = false
+                    } else {
+                        calculator.toggleDMSDisplay()
+                    }
+                }
+                CalcButton(calculator.isShiftActive ? "←ENG" : "ENG", style: .chip, height: 30) {
                     calculator.stepEngineeringNotation(reverse: calculator.isShiftActive)
                     calculator.isShiftActive = false
                 }

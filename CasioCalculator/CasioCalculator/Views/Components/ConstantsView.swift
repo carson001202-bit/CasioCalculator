@@ -116,6 +116,7 @@ struct UnitConversionView: View {
     @State private var inputValue = ""
     @State private var selectedConversion: UnitConversion?
     @State private var result = ""
+    @State private var rawResult: Double? = nil
     @State private var isReverse = false
 
     private var lang: AppLanguage { calculator.language }
@@ -219,8 +220,8 @@ struct UnitConversionView: View {
                         .lineLimit(1)
                     Spacer()
                     Button(L10n.text("Insert", "插入", lang: lang)) {
-                        if let val = Double(result) {
-                            calculator.appendToExpression(String(val))
+                        if let val = rawResult {
+                            calculator.appendToExpression(String(format: "%.10g", val))
                         }
                         if showHeader { isPresented = false }
                     }
@@ -254,9 +255,11 @@ struct UnitConversionView: View {
     private func performConversion() {
         guard let conv = selectedConversion, let value = Double(inputValue) else {
             result = ""
+            rawResult = nil
             return
         }
         let converted = isReverse ? conv.inverse(value) : conv.convert(value)
+        rawResult = converted
         result = CalcFormatter.format(converted, displayFormat: .normal)
     }
 }

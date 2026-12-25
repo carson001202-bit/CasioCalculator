@@ -72,7 +72,14 @@ struct TableModeView: View {
             .background(Color.white.opacity(0.08))
             .clipShape(UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12))
 
-            if calculator.tableResults.isEmpty {
+            if let error = calculator.errorMessage {
+                Spacer()
+                Text(error)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(Color(red: 1.0, green: 0.42, blue: 0.38))
+                    .padding(.horizontal, 10)
+                Spacer()
+            } else if calculator.tableResults.isEmpty {
                 Spacer()
                 Text(L10n.text("Enter an expression and click Generate Table", "输入函数并点击“生成数表”", lang: lang))
                     .font(.system(size: 12))

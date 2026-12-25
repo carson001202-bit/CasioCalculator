@@ -33,6 +33,29 @@ struct CalculatorTests {
         #expect(approxEqual(parser.evaluate("Ans"), 10))
         let sciParser = ExpressionParser(angleUnit: .degree, variables: ["E": 99])
         #expect(approxEqual(sciParser.evaluate("1.5E-2"), 0.015, tol: 1e-12))
+        #expect(approxEqual(sciParser.evaluate("2e+1"), 2 * M_E + 1))
+        #expect(approxEqual(sciParser.evaluate("log10(100)"), 2))
+        #expect(approxEqual(parser.evaluate("x+1"), 6))
+    }
+
+    @Test("Post-evaluation chaining and fresh entry")
+    func postEvaluationChaining() {
+        let engine = CalculatorEngine()
+        engine.appendToExpression("2+3")
+        engine.evaluate()
+        #expect(engine.displayResult == "5")
+        #expect(engine.justEvaluated == true)
+
+        // Operator chains from Ans
+        engine.appendOperator("×")
+        engine.appendToExpression("4")
+        engine.evaluate()
+        #expect(engine.displayResult == "20")
+
+        // New digit starts fresh expression
+        engine.appendToExpression("7")
+        #expect(engine.expression == "7")
+        #expect(engine.justEvaluated == false)
     }
 
     @Test("Trigonometric functions across DEG, RAD, GRA")

@@ -4,6 +4,7 @@ import SwiftUI
 struct VectorModeView: View {
     @EnvironmentObject var calculator: CalculatorEngine
     @State private var selectedVector = 0
+    @State private var coordStrings: [String] = ["0", "0", "0"]
     private let names = ["VctA", "VctB", "VctC"]
     private var lang: AppLanguage { calculator.language }
 
@@ -17,10 +18,15 @@ struct VectorModeView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .onChange(of: selectedVector) { syncFromModel() }
 
                     Picker("", selection: Binding(
                         get: { calculator.vectorDimensions[selectedVector] },
-                        set: { calculator.resizeVector(selectedVector, dim: $0) }
+                        set: {
+                            commitAllCoords()
+                            calculator.resizeVector(selectedVector, dim: $0)
+                            syncFromModel()
+                        }
                     )) {
                         Text("2D").tag(2)
                         Text("3D").tag(3)
@@ -83,24 +89,30 @@ struct VectorModeView: View {
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
                     CalcButton("A + B", style: .operator, height: 40) {
+                        commitAllCoords()
                         calculator.vectorResultText = VectorMath.add(calculator.vectors[0], calculator.vectors[1]).map(formatVec) ?? L10n.text("Dimension Error", "维度不匹配", lang: lang)
                     }
                     CalcButton("A − B", style: .operator, height: 40) {
+                        commitAllCoords()
                         calculator.vectorResultText = VectorMath.subtract(calculator.vectors[0], calculator.vectors[1]).map(formatVec) ?? L10n.text("Dimension Error", "维度不匹配", lang: lang)
                     }
                     CalcButton("A · B", style: .scientific, height: 40) {
+                        commitAllCoords()
                         if let d = VectorMath.dot(calculator.vectors[0], calculator.vectors[1]) {
                             calculator.vectorResultText = "A · B = \(CalcFormatter.format(d, displayFormat: .normal))"
                         } else { calculator.vectorResultText = L10n.text("Dimension Error", "维度不匹配", lang: lang) }
                     }
                     CalcButton("A × B", style: .scientific, height: 40) {
+                        commitAllCoords()
                         calculator.vectorResultText = VectorMath.cross(calculator.vectors[0], calculator.vectors[1]).map(formatVec) ?? L10n.text("3D vectors only", "仅支持 3D 向量", lang: lang)
                     }
                     CalcButton("|\(names[selectedVector])|", style: .scientific, height: 40) {
+                        commitAllCoords()
                         let m = VectorMath.magnitude(calculator.vectors[selectedVector])
                         calculator.vectorResultText = "|\(names[selectedVector])| = \(CalcFormatter.format(m, displayFormat: .normal))"
                     }
                     CalcButton("∠(A, B)", style: .scientific, height: 40) {
+                        commitAllCoords()
                         if let ang = VectorMath.angle(calculator.vectors[0], calculator.vectors[1], unit: calculator.angleUnit) {
                             calculator.vectorResultText = "θ = \(CalcFormatter.format(ang, displayFormat: .normal)) \(calculator.angleUnit.symbol)"
                         } else { calculator.vectorResultText = L10n.text("Math Error", "无法计算", lang: lang) }
@@ -112,24 +124,53 @@ struct VectorModeView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .onAppear { syncFromModel() }
     }
 
     private func formatVec(_ v: [Double]) -> String {
         "[ " + v.map { CalcFormatter.format($0, displayFormat: .normal) }.joined(separator: ", ") + " ]"
     }
 
+    private func syncFromModel() {
+        let dim = calculator.vectorDimensions[selectedVector]
+        for i in 0..<dim {
+            coordStrings[i] = CalcFormatter.format(calculator.vectors[selectedVector][i], displayFormat: .normal)
+        }
+    }
+
+    private func commitAllCoords() {
+        let parser = ExpressionParser(angleUnit: calculator.angleUnit)
+        let dim = calculator.vectorDimensions[selectedVector]
+        for i in 0..<dim {
+            let raw = coordStrings[i].trimmingCharacters(in: .whitespaces)
+            if raw.isEmpty {
+                calculator.vectors[selectedVector][i] = 0
+            } else if let direct = Double(raw) {
+                calculator.vectors[selectedVector][i] = direct
+            } else {
+                let parsed = parser.evaluate(raw)
+                if parsed.isFinite {
+                    calculator.vectors[selectedVector][i] = parsed
+                }
+            }
+        }
+    }
+
     private func coordBinding(_ index: Int) -> Binding<String> {
         Binding(
-            get: {
-                guard selectedVector < calculator.vectors.count,
-                      index < calculator.vectors[selectedVector].count else { return "0" }
-                return CalcFormatter.format(calculator.vectors[selectedVector][index], displayFormat: .normal)
-            },
+            get: { coordStrings[index] },
             set: { val in
-                if let num = Double(val),
-                   selectedVector < calculator.vectors.count,
-                   index < calculator.vectors[selectedVector].count {
+                coordStrings[index] = val
+                let trimmed = val.trimmingCharacters(in: .whitespaces)
+                if trimmed.isEmpty {
+                    calculator.vectors[selectedVector][index] = 0
+                } else if let num = Double(trimmed) {
                     calculator.vectors[selectedVector][index] = num
+                } else {
+                    let parsed = ExpressionParser(angleUnit: calculator.angleUnit).evaluate(trimmed)
+                    if parsed.isFinite {
+                        calculator.vectors[selectedVector][index] = parsed
+                    }
                 }
             }
         )

@@ -18,7 +18,7 @@ enum AppLanguage: String, CaseIterable {
 }
 
 struct L10n {
-    static let appVersion = "0.1-pre-release"
+    static let appVersion = "0.2.0"
 
     static func text(_ en: String, _ zh: String, lang: AppLanguage) -> String {
         lang == .en ? en : zh

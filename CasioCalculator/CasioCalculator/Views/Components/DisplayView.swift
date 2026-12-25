@@ -29,6 +29,11 @@ struct DisplayView: View {
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(Color(red: 1.0, green: 0.42, blue: 0.38))
                         .lineLimit(1)
+                } else if let hint = calculator.syntaxHint {
+                    Text(hint)
+                        .font(.system(size: 11, weight: .regular, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.45))
+                        .lineLimit(1)
                 }
                 Spacer()
                 Text(calculator.displayResult)

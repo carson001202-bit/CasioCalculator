@@ -17,6 +17,7 @@ class CalculatorEngine: ObservableObject {
     @Published var isShowingDMS: Bool = false
     @Published var isComplexPolar: Bool = false
     @Published var engShiftSteps: Int = 0
+    @Published var justEvaluated: Bool = false
 
     // MARK: - Settings
     @Published var language: AppLanguage = AppLanguage.defaultFromBundle
@@ -87,6 +88,25 @@ class CalculatorEngine: ObservableObject {
 
     // MARK: - Input Methods
 
+    var syntaxHint: String? {
+        if expression.hasSuffix("∫(") || (expression.contains("∫(") && !expression.hasSuffix(")")) {
+            return L10n.text("Syntax: ∫(expr, a, b) using X", "格式: ∫(表达式, 下限, 上限) 变量用 X", lang: language)
+        }
+        if expression.hasSuffix("d/dx(") || (expression.contains("d/dx(") && !expression.hasSuffix(")")) {
+            return L10n.text("Syntax: d/dx(expr, x₀) using X", "格式: d/dx(表达式, 求导点) 变量用 X", lang: language)
+        }
+        if expression.hasSuffix("logBase(") {
+            return L10n.text("Syntax: logBase(base, x)", "格式: logBase(底数, 真数)", lang: language)
+        }
+        if expression.hasSuffix("nthRoot(") {
+            return L10n.text("Syntax: nthRoot(n, x)", "格式: nthRoot(根指数n, 被开方数x)", lang: language)
+        }
+        if expression.hasSuffix("gcd(") || expression.hasSuffix("lcm(") || expression.hasSuffix("ranInt(") {
+            return L10n.text("Syntax: func(a, b)", "格式: 函数(a, b)", lang: language)
+        }
+        return nil
+    }
+
     func appendToExpression(_ text: String) {
         errorMessage = nil
         if (pendingStore || pendingRecall) && variableMemories.keys.contains(text) {
@@ -101,13 +121,39 @@ class CalculatorEngine: ObservableObject {
         }
         pendingStore = false
         pendingRecall = false
+        if justEvaluated {
+            expression = ""
+            justEvaluated = false
+        }
+        if currentMode == .baseN && !isValidBaseNInput(text) {
+            errorMessage = L10n.text("Invalid digit for \(numberBase.rawValue)", "\(numberBase.rawValue) 模式下无效数字", lang: language)
+            return
+        }
         expression += text
+    }
+
+    private func isValidBaseNInput(_ text: String) -> Bool {
+        let allowedChars: Set<Character>
+        switch numberBase {
+        case .binary: allowedChars = Set("01() ")
+        case .octal: allowedChars = Set("01234567() ")
+        case .decimal: allowedChars = Set("0123456789() ")
+        case .hexadecimal: allowedChars = Set("0123456789ABCDEFabcdef() ")
+        }
+        if text.contains("AND") || text.contains("OR") || text.contains("XOR") || text.contains("NOT") {
+            return true
+        }
+        return text.allSatisfy { allowedChars.contains($0) }
     }
 
     func insertFunction(_ name: String) {
         errorMessage = nil
         pendingStore = false
         pendingRecall = false
+        if justEvaluated {
+            expression = ""
+            justEvaluated = false
+        }
         expression += "\(name)("
     }
 
@@ -115,6 +161,24 @@ class CalculatorEngine: ObservableObject {
         errorMessage = nil
         pendingStore = false
         pendingRecall = false
+        if justEvaluated {
+            justEvaluated = false
+            switch currentMode {
+            case .baseN:
+                expression = CalcFormatter.formatBaseN(lastBaseNResult, base: numberBase) + op
+                return
+            case .complex:
+                if !expression.isEmpty {
+                    expression = "(\(expression))" + op
+                    return
+                }
+            default:
+                if lastNumericResult != nil {
+                    expression = "Ans" + op
+                    return
+                }
+            }
+        }
         let trimmed = expression.trimmingCharacters(in: .whitespaces)
         if let last = trimmed.last, "+−×÷^".contains(last), "+−×÷^".contains(op) {
             expression = String(trimmed.dropLast()) + op
@@ -123,7 +187,25 @@ class CalculatorEngine: ObservableObject {
         }
     }
 
+    func appendPostfix(_ suffix: String) {
+        errorMessage = nil
+        pendingStore = false
+        pendingRecall = false
+        if justEvaluated {
+            justEvaluated = false
+            if currentMode == .complex && !expression.isEmpty {
+                expression = "(\(expression))" + suffix
+            } else if lastNumericResult != nil {
+                expression = "Ans" + suffix
+            }
+            return
+        }
+        expression += suffix
+    }
+
     func backspace() {
+        justEvaluated = false
+        errorMessage = nil
         if !expression.isEmpty {
             expression.removeLast()
         }
@@ -138,6 +220,7 @@ class CalculatorEngine: ObservableObject {
         isShowingFraction = false
         isShowingDMS = false
         engShiftSteps = 0
+        justEvaluated = false
     }
 
     func allClear() {
@@ -191,11 +274,13 @@ class CalculatorEngine: ObservableObject {
             errorMessage = "Math ERROR"
             displayResult = "Math ERROR"
             lastNumericResult = nil
+            justEvaluated = false
         } else {
             ansMemory = result
             lastNumericResult = result
             displayResult = CalcFormatter.format(result, displayFormat: displayFormat, fixedDigits: fixedDigits)
             recordHistory(expression: expression, result: displayResult)
+            justEvaluated = true
         }
     }
 
@@ -205,11 +290,13 @@ class CalculatorEngine: ObservableObject {
             errorMessage = "Math ERROR"
             displayResult = "Math ERROR"
             lastComplexResult = nil
+            justEvaluated = false
         } else {
             lastComplexResult = z
             if z.isReal { ansMemory = z.real }
             displayResult = z.formatted(polar: isComplexPolar, angleUnit: angleUnit, displayFormat: displayFormat, fixedDigits: fixedDigits)
             recordHistory(expression: expression, result: displayResult)
+            justEvaluated = true
         }
     }
 
@@ -217,12 +304,14 @@ class CalculatorEngine: ObservableObject {
         guard let result = parser.evaluateBaseN(expression, base: numberBase) else {
             errorMessage = "Syntax ERROR"
             displayResult = "Syntax ERROR"
+            justEvaluated = false
             return
         }
         lastBaseNResult = result
         ansMemory = Double(result)
         displayResult = CalcFormatter.formatBaseN(result, base: numberBase)
         recordHistory(expression: expression, result: displayResult)
+        justEvaluated = true
     }
 
     func switchNumberBase(_ newBase: NumberBase) {
@@ -286,16 +375,25 @@ class CalculatorEngine: ObservableObject {
 
     func negateLastNumber() {
         errorMessage = nil
-        if expression.isEmpty {
+        if justEvaluated || expression.isEmpty {
+            if currentMode == .complex, let z = lastComplexResult {
+                let neg = -z
+                lastComplexResult = neg
+                if neg.isReal { ansMemory = neg.real }
+                displayResult = neg.formatted(polar: isComplexPolar, angleUnit: angleUnit, displayFormat: displayFormat, fixedDigits: fixedDigits)
+                return
+            }
             if let val = lastNumericResult {
                 let neg = -val
                 lastNumericResult = neg
                 ansMemory = neg
                 displayResult = CalcFormatter.format(neg, displayFormat: displayFormat, fixedDigits: fixedDigits)
-            } else {
-                expression = "−"
+                return
             }
-            return
+            if expression.isEmpty {
+                expression = "−"
+                return
+            }
         }
         if expression.hasPrefix("−") {
             expression.removeFirst()
@@ -450,7 +548,7 @@ class CalculatorEngine: ObservableObject {
         let b = equationCoefficients[1]
         let c = equationCoefficients[2]
         guard a != 0 else {
-            errorMessage = "a cannot be 0"
+            errorMessage = L10n.text("Coefficient 'a' cannot be 0", "系数 a 不能为 0", lang: language)
             return
         }
         let discriminant = b * b - 4 * a * c
@@ -481,7 +579,7 @@ class CalculatorEngine: ObservableObject {
         let c = equationCoefficients[2]
         let d = equationCoefficients[3]
         guard a != 0 else {
-            errorMessage = "a cannot be 0"
+            errorMessage = L10n.text("Coefficient 'a' cannot be 0", "系数 a 不能为 0", lang: language)
             return
         }
 
@@ -531,7 +629,7 @@ class CalculatorEngine: ObservableObject {
 
         let det = a * d - b * c
         guard Swift.abs(det) > 1e-14 else {
-            errorMessage = "No unique solution"
+            errorMessage = L10n.text("No unique solution", "方程组无唯一解", lang: language)
             return
         }
         let x = (e * d - b * f) / det
@@ -550,7 +648,7 @@ class CalculatorEngine: ObservableObject {
         let a = equationCoefficients
         let det = a[0]*(a[4]*a[8]-a[5]*a[7]) - a[1]*(a[3]*a[8]-a[5]*a[6]) + a[2]*(a[3]*a[7]-a[4]*a[6])
         guard Swift.abs(det) > 1e-14 else {
-            errorMessage = "No unique solution"
+            errorMessage = L10n.text("No unique solution", "方程组无唯一解", lang: language)
             return
         }
         let d1 = a[9], d2 = a[10], d3 = a[11]
@@ -722,14 +820,27 @@ class CalculatorEngine: ObservableObject {
 
     func generateTable() {
         tableResults = []
-        guard !tableExpression.isEmpty, tableStep > 0 else { return }
+        errorMessage = nil
+        let expr = tableExpression.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !expr.isEmpty else {
+            errorMessage = L10n.text("Enter an f(x) expression", "请输入 f(x) 表达式", lang: language)
+            return
+        }
+        guard tableStep > 0 else {
+            errorMessage = L10n.text("Step must be > 0", "步长 Step 必须大于 0", lang: language)
+            return
+        }
+        guard tableStart <= tableEnd else {
+            errorMessage = L10n.text("Start must be ≤ End", "起点 Start 须小于等于终点 End", lang: language)
+            return
+        }
 
         var x = tableStart
         while x <= tableEnd + 1e-12 {
             var vars = variableMemories
             vars["X"] = x
             vars["x"] = x
-            let y = ExpressionParser(angleUnit: angleUnit, variables: vars, ansMemory: ansMemory).evaluate(tableExpression)
+            let y = ExpressionParser(angleUnit: angleUnit, variables: vars, ansMemory: ansMemory).evaluate(expr)
             tableResults.append((x: x, y: y))
             x += tableStep
             if tableResults.count > 200 { break }
@@ -745,7 +856,8 @@ class CalculatorEngine: ObservableObject {
 
     func recallMemory(_ key: String) {
         if let value = variableMemories[key] {
-            appendToExpression(CalcFormatter.format(value, displayFormat: .normal))
+            let formatted = String(format: "%.10g", Swift.abs(value) < 1e-12 ? 0 : value)
+            appendToExpression(formatted)
         }
     }
 
@@ -768,6 +880,7 @@ class CalculatorEngine: ObservableObject {
         }
         expression = history[historyIndex].expression
         displayResult = history[historyIndex].result
+        justEvaluated = false
     }
 
     func nextHistory() {
@@ -781,6 +894,7 @@ class CalculatorEngine: ObservableObject {
             expression = ""
             displayResult = "0"
         }
+        justEvaluated = false
     }
 
     // MARK: - Mode switching

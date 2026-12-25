@@ -93,8 +93,8 @@ struct Tokenizer {
             numStr.append(ch)
             advance()
         }
-        // Scientific notation: e.g. 1.5E-4 or 1.5e4 (only when followed by digit or +/- digit)
-        if let ch = current, (ch == "E" || ch == "e"),
+        // Scientific notation: e.g. 1.5E-4 (uppercase E from EE key, so 2e+1 means 2*e+1)
+        if let ch = current, ch == "E",
            let next = peek(), (next.isNumber || next == "+" || next == "-") {
             let saved = index
             numStr.append(ch)
@@ -124,6 +124,9 @@ struct Tokenizer {
         }
         if str == "log", current == "2", peek() == "(" {
             str.append("2")
+            advance()
+        } else if str == "log", current == "1", peek() == "0", peek(offset: 2) == "(" {
+            advance()
             advance()
         }
         return str
@@ -255,10 +258,12 @@ struct Tokenizer {
                         tokens.append(.op(.nCr))
                     } else if let f = Token.MathFunc(rawValue: ident) {
                         appendWithImplicitMultiply(.function(f))
-                    } else if let val = variables[ident] {
+                    } else if let val = variables[ident] ?? (ident.count == 1 ? variables[ident.uppercased()] : nil) {
                         appendWithImplicitMultiply(.number(val))
                     } else if ident.count > 1 && ident.hasPrefix("nPr") {
                         tokens.append(.op(.nPr))
+                    } else {
+                        return []
                     }
                 } else {
                     advance()
